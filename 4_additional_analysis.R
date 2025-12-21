@@ -1,6 +1,7 @@
 library(haven)
 library(tidyverse)
 library(ggplot2)
+library(gridExtra)
 
 # Set wd
 setwd("Z:/OUTPASS/Projects/David_Chong/OUTPASS_comorbidity_manuscript_submission")
@@ -32,25 +33,43 @@ cancer.p %>% write.csv("outputs/4_cancer_vs_noncancer_pval.csv")
 cancer.attrition <- df %>% select(comorb_cancer, starts_with("psarc_"), starts_with("dassub_")) %>% 
   group_by(comorb_cancer) %>% summarise(across(everything(), ~sum(!is.na(.))/n())) %>% 
   pivot_longer(cols=c(starts_with("psarc"), starts_with("dassub")), names_to="group", values_to="prop") %>% 
-  mutate(month=gsub("[a-z_]", "", group) %>% as.numeric, group=gsub("[0-9]", "", group))
+  mutate(month=gsub("[a-z_]", "", group) %>% as.numeric, group=gsub("[0-9]", "", group)) %>% filter(group != "psarc_month")
 
-title.conversion <- list("dassub_crp"="DAS28 CRP subcomponent",
-                         "dassub_pat_global"="DAS28 Patient Global Assessment subcomponent",
-                         "dassub_swol"="DAS28 swollen joint count subcomponent",
-                         "dassub_tend"="DAS28 tender joint count subcomponent",
-                         "psarc_pat_global"="PsARC Patient Global Assessment subcomponent",
-                         "psarc_phys_global"="PsARC Physician Global Assessment subcomponent",
-                         "psarc_swol"="PsARC swollen joint count subcomponent",
-                         "psarc_tend"="PsARC tender joint count subcomponent")
+cancer.attrition.das <- cancer.attrition %>% filter(grepl("dassub", group))
+cancer.attrition.psarc <- cancer.attrition %>% filter(grepl("psarc_", group))
 
-for(comp in unique(cancer.attrition$group)) {
-  cancer.attrition %>% filter(group == comp) %>% 
+title.conversion <- list("dassub_crp"="DAS28 CRP",
+                         "dassub_pat_global"="DAS28 Patient Global Assessment",
+                         "dassub_swol"="DAS28 swollen joint count",
+                         "dassub_tend"="DAS28 tender joint count",
+                         "psarc_pat_global"="PsARC Patient Global Assessment",
+                         "psarc_phys_global"="PsARC Physician Global Assessment",
+                         "psarc_swol"="PsARC swollen joint count",
+                         "psarc_tend"="PsARC tender joint count")
+
+plots <-list()
+for(comp in unique(cancer.attrition.das$group)) {
+  p <- cancer.attrition %>% filter(group == comp) %>% 
     ggplot(aes(x=month, y=prop, group=comorb_cancer, color=comorb_cancer)) +
     geom_line() + ylab("Proportion of individuals with available data") +
-    ggtitle(paste0("Attrition over time for ", title.conversion[comp])) + 
-    guides(color=guide_legend(title="Has Cancer"))
-  ggsave(paste0("outputs/4_cancer_attrition_", comp, ".png"), units="in", width=7, height=7)
+    ggtitle(paste0(title.conversion[comp])) + 
+    guides(color=guide_legend(title="Has Cancer")) + theme(title=element_text(size=8))
+  plots <- append(plots, list(p))
 }
+combined <- grid.arrange(grobs=plots, ncol=2)
+ggsave(paste0("outputs/4_cancer_attrition_das28.png"), units="in", width=7, height=7, plot=combined)
+
+plots <-list()
+for(comp in unique(cancer.attrition.psarc$group)) {
+  p <- cancer.attrition %>% filter(group == comp) %>% 
+    ggplot(aes(x=month, y=prop, group=comorb_cancer, color=comorb_cancer)) +
+      geom_line() + ylab("Proportion of individuals with available data") +
+      ggtitle(paste0(title.conversion[comp])) + 
+      guides(color=guide_legend(title="Has Cancer")) + theme(title=element_text(size=8))
+    plots <- append(plots, list(p))
+}
+combined <- grid.arrange(grobs=plots, ncol=2)
+ggsave(paste0("outputs/4_cancer_attrition_psarc.png"), units="in", width=7, height=7, plot=combined)
 
 # Look at differences in MTX prescription in liver vs non
 liver.p <- (df %>% select(comorb_liver, MTX) %>% table %>% fisher.test)$p
