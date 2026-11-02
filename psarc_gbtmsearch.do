@@ -32,7 +32,7 @@ local min_d 1 ;
 local max_d 3 ;
 local dep psarc_swol* psarc_tend* psarc_phys_global* psarc_pat_global*;
 local cnorm_mins 0 0 0 0;
-local cnorm_maxs 80 80 10 10;
+local cnorm_maxs 70 70 10 10;
 
 local output_dir Z:/OUTPASS/Projects/David_Chong/outputs/gbtm ;
 
@@ -81,11 +81,45 @@ forvalues d=`min_d'/`max_d' { ;
 		traj, `traj_command' ;
 		* clear out the traj_command for next round of modelling ;
 		local traj_command ;
+		
 		* Save the results of the analysis ;
 		matrix result[`row', 1] = `k' ;
 		matrix result[`row', 2] = `d' ;
 		matrix result[`row', 3] = e(BIC_n_subjects) ;
 		matrix result[`row', 4] = e(AIC) ;
+		
+		* save grouping ;
+		save `output_dir'/psarc_k`k'_d`d'_grps, replace ;
+		
+		* construct coefficient matrix ;
+		local coef_nrows `n_vars' * `k' ;
+		mat model_coefs = J(`coef_nrows', `d' + 2, .) ;
+		local mc_colnames ;
+		forvalues dcn=0/`d' { ;
+		    local mc_colnames `mc_colnames' x`dcn' ;
+		} ;
+		local mc_colnames `mc_colnames' group ;
+		matrix colnames model_coefs = `mc_colnames' ;
+		
+		* save coefficients from models ;
+		matrix coefs_temp = e(b) ;
+		local row_counter 1 ;
+		local coef_cursor 1 ;
+		local mc_rownames ;
+		forvalues varcomp=1/`n_vars' { ;
+		    local cur_var : word `varcomp' of `dep' ;
+		    forvalues grpn=1/`k' { ;
+			    forvalues ordn=0/`d' { ;
+				    matrix model_coefs[`row_counter', `ordn' + 1] = coefs_temp[1, `coef_cursor'] ;
+					local ++coef_cursor ;
+				} ;
+				matrix model_coefs[`row_counter', `d' + 2] = `grpn' ;
+				local mc_rownames `mc_rownames' `cur_var' ;
+			    local ++row_counter ;
+			} ;
+			local ++coef_cursor ;
+		} ;
+		matrix rownames model_coefs = `mc_rownames' ;
 		
 		* calculate entropy ;
 		forvalues i=1/`k' { ;
@@ -113,7 +147,7 @@ forvalues d=`min_d'/`max_d' { ;
 		matrix temp = temp / r(N) ;
 		local grp_size = 0 ;
 		forvalues r=1/`k' { ;
-			if temp[`r', 1] < 0.01 { ;
+			if temp[`r', 1] < 0.05 { ;
 				local grp_size 1 ;
 				break ;
 			} ;
@@ -123,6 +157,16 @@ forvalues d=`min_d'/`max_d' { ;
 		matrix result[`row', 5] = `total_entropy' ;
 		matrix result[`row', 6] = `max_post' ;
 		matrix result[`row', 7] = `grp_size' ;
+		
+		* save coefficient matrix ;
+		clear ;
+		svmat model_coefs, names(col) ;
+		gen var = "" ;
+		local rn_count : word count `mc_rownames' ; 
+        forvalues i = 1/`rn_count' { ;
+            replace var = "`:word `i' of `mc_rownames''" in `i' ;
+        } ;
+		save `output_dir'/psarc_k`k'_d`d'_model_coefs, replace ;
 		
 		* restore original dataframe for next run ;
 		restore ;
@@ -140,4 +184,3 @@ svmat double result, names(col) ;
 save `output_dir'/psarc_gbtmsearch, replace;
 
 log close ;
-

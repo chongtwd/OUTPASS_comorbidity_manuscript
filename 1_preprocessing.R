@@ -90,6 +90,13 @@ patients <- patients %>% mutate(drug_name=ifelse(study_id==2074, "Adalimumab", d
 demographics <- read_dta_with_factors("demographics.dta") %>% 
   select(study_id, marital, race)
 
+# Preprocess CASPAR criteria
+
+caspar <- read_dta_with_factors("CASPAR.dta") %>% select(-c("diagnosis", "caspar")) %>%
+  mutate(casp_inf_art_dis=ifelse(casp_inf_art_dis==2, NA, casp_inf_art_dis)) %>%
+  mutate(axial_disease=ifelse(axial_disease==9, NA, axial_disease)) %>%
+  mutate(casp_pos=(caspar_sub >= 3) & (casp_inf_art_dis==1)) %>% select(-c("caspar_sub"))
+
 # Preprocess comorbidities dataset
 # 
 # Generally only interested if has comorbidity or not. Ignoring year of
@@ -97,9 +104,10 @@ demographics <- read_dta_with_factors("demographics.dta") %>%
 
 # There are only 1s in the data, so presumably if there is a NA then 
 # there is no such diagnosis
-comorbidities <- read_dta_with_factors("pt_comorbidity.dta") %>%
-  select(!(ends_with("srtyr") | ends_with("startyr"))) %>%
-  replace(is.na(.), 0)
+comorbidities.na <- read_dta_with_factors("pt_comorbidity.dta") %>%
+  select(!(ends_with("srtyr") | ends_with("startyr")))
+
+comorbidities <- comorbidities.na %>% replace(is.na(.), 0)
 
 # Preprocess drug_course dataset
 # 
@@ -168,7 +176,7 @@ das.subs <- read_dta_with_factors("change_das_wide_subcomponents.dta") %>%
 # Combine datasets
 combined <- patients %>% left_join(baseline, by="study_id") %>% 
   left_join(demographics, by="study_id") %>% 
-  left_join(comorbidities, by="study_id") %>% 
+  left_join(caspar, by="study_id") %>%
   left_join(treatments, by=c("study_id")) %>% 
   left_join(response, by=c("study_id")) %>%
   left_join(das.subs, by=c("study_id"))
@@ -195,7 +203,7 @@ combined <- combined %>% mutate(total_dapsa_baseline=ifelse(total_dapsa_baseline
 # 2. Treating all NA values in comorbidities as no comorbidity even in
 #    unit missingness
 
-combined <- combined %>% mutate(across(starts_with("comorb"), ~factor(ifelse(is.na(.), 0, .))))
+#combined <- combined %>% mutate(across(starts_with("comorb"), ~factor(ifelse(is.na(.), 0, .))))
 combined <- combined %>% filter((diagnosis != "psoriasis") | (is.na(diagnosis)))
 
 # Exclude patients who withdrew from study
@@ -219,4 +227,12 @@ combined <- combined %>% rowwise() %>% summarise(das=sum(is.na(c_across(starts_w
 
 combined <- combined %>% mutate(bmi=weight/height/height * 10000)
 
+# Add in comorbidity data
+combined.na <- combined %>% left_join(comorbidities.na, by="study_id")
+combined <- combined %>% left_join(comorbidities, by="study_id")
+
+# remove re-enrolled individuals
+dups <- c(2020, 2035, 4018, 4017, 7005, 7058, 7054, 11013, 11029, 11016, 11032, 33015)
+
 write_dta(combined, "OUTPASS_baseline_comorb_treat_response_cleaned.dta")
+write_dta(combined[!(combined$study_id %in% dups), ], "OUTPASS_baseline_comorb_treat_response_cleaned_no_reenrollment.dta")
