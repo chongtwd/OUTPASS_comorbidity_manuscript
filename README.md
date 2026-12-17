@@ -1,1 +1,1 @@
-# OUTPASS_comorbidity_manuscript
+Code repository for the article [Investigating advanced therapeutic treatment response heterogeneity in psoriatic arthritis patients from the OUTPASS study](https://academic.oup.com/rheumatology/advance-article/doi/10.1093/rheumatology/keag672/9258637)
